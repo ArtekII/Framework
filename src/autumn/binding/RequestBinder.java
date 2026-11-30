@@ -30,7 +30,7 @@ public class RequestBinder {
                 arguments[i] = convertParameter(name, req.getParameter(name), type);
             } else if (type == MySession.class) {
                 if (session == null) {
-                    session = new MySession(req.getSession());
+                    session = new MySession(req);
                 }
                 arguments[i] = session;
             }

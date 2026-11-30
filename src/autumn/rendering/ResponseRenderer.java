@@ -8,6 +8,7 @@ import java.util.Map;
 import com.google.gson.Gson;
 import autumn.binding.BindingException;
 import autumn.mapping.Mapping;
+import autumn.mapping.HttpResponse;
 import autumn.mapping.ModelAndView;
 import autumn.mapping.UrlKey;
 import jakarta.servlet.ServletContext;
@@ -30,9 +31,24 @@ public final class ResponseRenderer {
 
     public void renderResult(HttpServletRequest req, HttpServletResponse res,
                               Object result, boolean rest) throws ServletException, IOException {
+        boolean customContentType = false;
+        if (result instanceof HttpResponse) {
+            HttpResponse response = (HttpResponse) result;
+            customContentType = response.hasHeader("Content-Type");
+            response.applyTo(res);
+            if (response.isRedirect() || response.hasNoBody()) {
+                return;
+            }
+            result = response.getBody();
+        }
         if (rest) {
             String json = result instanceof String ? (String) result : gson.toJson(result);
-            writeJson(res, json);
+            if (customContentType) {
+                res.setCharacterEncoding("UTF-8");
+                res.getWriter().write(json);
+            } else {
+                writeJson(res, json);
+            }
             return;
         }
 

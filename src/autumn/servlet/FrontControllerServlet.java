@@ -64,8 +64,14 @@ public class FrontControllerServlet extends HttpServlet {
         try {
             Method method = mapping.getMethod();
             rest = method.isAnnotationPresent(WebApiRest.class);
-            Auth auth = method.getAnnotation(Auth.class);
-            if (auth != null) {
+            Object controller = controllers.get(method.getDeclaringClass());
+            Auth classAuth = (controller == null ? method.getDeclaringClass()
+                : controller.getClass()).getAnnotation(Auth.class);
+            Auth methodAuth = method.getAnnotation(Auth.class);
+            for (Auth auth : new Auth[] {classAuth, methodAuth}) {
+                if (auth == null) {
+                    continue;
+                }
                 int accessStatus = checkAccess(auth, req);
                 if (accessStatus == HttpServletResponse.SC_UNAUTHORIZED) {
                     responseRenderer.writeUnauthorized(res, rest);

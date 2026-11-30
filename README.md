@@ -158,3 +158,84 @@ L'API Jakarta Servlet doit être disponible à la compilation ; Tomcat la fourni
 Documentation Gson : https://google.github.io/gson/UserGuide.html
 
 - Il faut avoir le fichier jar du servlet disponible dans votre tomcat ou l'avoir dans un dossier lib localement
+
+## Statuts HTTP, en-têtes, cookies et redirections
+
+Retourner `autumn.mapping.HttpResponse` pour personnaliser la réponse. Son corps
+suit le rendu habituel : JSON avec `@WebApiRest`, vue avec `ModelAndView`, texte
+sinon. Les réponses 204, 205 et 304 ne produisent aucun corps.
+
+```java
+@WebApiRest
+@UrlMapping(value = "/creation", method = "POST")
+public HttpResponse creation() {
+    Cookie cookie = new Cookie("theme", "dark");
+    cookie.setHttpOnly(true);
+    cookie.setSecure(true);
+    cookie.setPath("/");
+    return new HttpResponse(Map.of("created", true))
+        .status(201)
+        .header("Location", "/documents/42")
+        .header("Cache-Control", "no-store")
+        .cookie(cookie);
+}
+```
+
+`header` remplace les valeurs du même nom ; `addHeader` ajoute une valeur.
+Utiliser `cookie` pour chaque cookie (API Jakarta `Cookie`, avec ses options
+`Path`, `MaxAge`, `HttpOnly`, `Secure`, etc.). Une redirection termine le rendu,
+y compris pour une méthode `@WebApiRest` :
+
+```java
+@UrlMapping(value = "/logout", method = "POST")
+public HttpResponse logout(MySession session) {
+    session.invalidate();
+    return HttpResponse.redirect("/login", 303);
+}
+```
+
+`redirect(url)` utilise 302 ; les codes 301, 302, 303, 307 et 308 sont acceptés.
+Les URL sont transmises au conteneur via `encodeRedirectURL` ; utiliser le chemin
+avec le contexte de l'application si elle n'est pas déployée à la racine.
+
+## Rotation de session après connexion
+
+Avec le `MySession` injecté, `setAttribute(Auth.USER_ATTRIBUTE, utilisateurValide)`
+change automatiquement l'identifiant HTTP **avant** d'enregistrer l'utilisateur.
+Les autres attributs sont conservés. Effectuer cet appel uniquement après
+validation des identifiants et remplacer aussi le rôle avec la valeur validée
+côté serveur. Chaque affectation non nulle à cette clé effectue une rotation.
+
+`session.rotateId()` permet aussi une rotation explicite (par exemple après une
+élévation de privilèges). Le constructeur historique `MySession(HttpSession)`
+reste disponible, mais ne permet pas la rotation : utiliser l'injection ou
+`MySession(HttpServletRequest)` pour bénéficier de cette protection.
+`invalidate()` détruit toute la session ; ne plus réutiliser cet objet ensuite.
+
+## Protection de tout un contrôleur
+
+```java
+@Controller
+@Auth(roles = "ADMIN")
+public class AdministrationController {
+    @UrlMapping("/admin/dashboard")
+    public String dashboard() {
+        return "Administration";
+    }
+}
+```
+
+La règle de classe s'applique automatiquement à toutes ses routes, GET et POST,
+et est héritée par les sous-classes. Les éventuelles règles `@Auth` de méthode
+s'ajoutent à celle de classe : toutes doivent être satisfaites. Une méthode
+`@Auth` sans rôle ne rend donc pas publique une route d'un contrôleur ADMIN.
+Placer les routes publiques de connexion dans un contrôleur distinct.
+
+## Vérification locale
+
+```sh
+mkdir -p build/classes build/test-classes
+javac -parameters -cp 'lib/*' -d build/classes $(find src -name '*.java')
+javac -parameters -cp 'lib/*:build/classes' -d build/test-classes tests/FrameworkFeaturesTest.java
+java -cp 'lib/*:build/classes:build/test-classes' FrameworkFeaturesTest
+```
