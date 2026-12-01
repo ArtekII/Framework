@@ -1,9 +1,7 @@
 package autumn.config;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Path;
-import java.util.Properties;
 
 public final class AppConfig {
     private static Path uploadPath;
@@ -12,20 +10,14 @@ public final class AppConfig {
     private AppConfig() {}
 
     public static synchronized void load() throws IOException {
-        Properties properties = new Properties();
-
-        try (InputStream input = Thread.currentThread()
-                .getContextClassLoader()
-                .getResourceAsStream("autumn.properties")) {
-
-            if (input == null) {
-                throw new IOException("autumn.properties introuvable");
-            }
-
-            properties.load(input);
+        Configuration configuration;
+        try {
+            configuration = Configuration.loadResource("autumn.properties");
+        } catch (ConfigurationException e) {
+            throw new IOException(e.getMessage(), e);
         }
 
-        String value = properties.getProperty("upload_path");
+        String value = configuration.get("upload_path", null);
 
         uploadPath = value == null || value.isBlank()
             ? null : Path.of(value.trim());

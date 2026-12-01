@@ -49,14 +49,13 @@ public class FrontControllerServlet extends HttpServlet {
         res.setContentType("text/html;charset=UTF-8");
         String url = getRequestPath(req);
 
-        if ("/".equals(url)) {
-            responseRenderer.writeValidRoutes(res.getWriter());
-            return;
-        }
-
         Mapping mapping = routes.get(new UrlKey(url, req.getMethod()));
         if (mapping == null) {
-            responseRenderer.writeNotFound(res, url);
+            if ("/".equals(url)) {
+                responseRenderer.writeValidRoutes(res.getWriter());
+            } else {
+                responseRenderer.writeNotFound(res, url);
+            }
             return;
         }
 

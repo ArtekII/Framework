@@ -231,6 +231,39 @@ s'ajoutent à celle de classe : toutes doivent être satisfaites. Une méthode
 `@Auth` sans rôle ne rend donc pas publique une route d'un contrôleur ADMIN.
 Placer les routes publiques de connexion dans un contrôleur distinct.
 
+## Configuration indépendante du serveur web
+
+```java
+import autumn.config.Configuration;
+import java.nio.file.Path;
+
+Configuration config = Configuration.loadResource("patient-files.properties");
+String baseUrl = config.getRequired("patient.page.base-url");
+String name = config.get("application.name", "Patient");
+int port = config.getInt("server.port", 8080);
+boolean enabled = config.getBoolean("feature.enabled", false);
+
+Configuration external = Configuration.loadFile(Path.of("/etc/patient/application.properties"));
+```
+
+Les fichiers `.properties` sont lus en UTF-8. `loadResource` utilise le classloader
+du thread (celui de `Configuration` si absent), avec un nom relatif à la racine du
+classpath, sans `/` initial. `loadFile` lit uniquement le chemin fourni : aucune
+recherche automatique ni priorité entre fichiers. Chaque instance est immuable
+et indépendante, sans dépendance au serveur web.
+
+Les valeurs par défaut s'appliquent seulement aux clés absentes. `getRequired`
+refuse aussi les valeurs vides ou composées d'espaces. Les lectures de texte
+préservent les espaces ; les conversions ignorent les espaces autour de la valeur.
+Les entiers doivent tenir dans un `int` et les booléens doivent être exactement
+`true` ou `false` en minuscules. Une valeur présente mais invalide provoque une
+`ConfigurationException` (non vérifiée), même si un défaut est fourni.
+Les erreurs indiquent la source et, pour une erreur de lecture d'une clé, son nom,
+sans exposer sa valeur. Une erreur de chargement indique uniquement la source.
+
+`AppConfig` conserve son API et son chargement explicite d'`autumn.properties`
+pour `upload_path`, en utilisant désormais ce lecteur UTF-8.
+
 ## Vérification locale
 
 ```sh
@@ -238,4 +271,6 @@ mkdir -p build/classes build/test-classes
 javac -parameters -cp 'lib/*' -d build/classes $(find src -name '*.java')
 javac -parameters -cp 'lib/*:build/classes' -d build/test-classes tests/FrameworkFeaturesTest.java
 java -cp 'lib/*:build/classes:build/test-classes' FrameworkFeaturesTest
+javac -cp build/classes -d build/test-classes tests/ConfigurationTest.java
+java -cp 'build/classes:build/test-classes' ConfigurationTest
 ```
