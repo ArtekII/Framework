@@ -274,3 +274,81 @@ java -cp 'lib/*:build/classes:build/test-classes' FrameworkFeaturesTest
 javac -cp build/classes -d build/test-classes tests/ConfigurationTest.java
 java -cp 'build/classes:build/test-classes' ConfigurationTest
 ```
+
+## Conversion JSON et client HTTP
+
+Ces utilitaires sont utilisables sans servlet. `autumn.utils.Json` utilise Gson
+avec ses options par défaut ; `TypeToken` conserve les types génériques imbriqués.
+
+```java
+import autumn.utils.Json;
+import com.google.gson.reflect.TypeToken;
+
+Employe employe = Json.fromJson("{\"nom\":\"Alice\"}", Employe.class);
+List<Employe> employes = Json.fromJson(json, new TypeToken<List<Employe>>() {});
+String contenu = Json.toJson(employes);
+```
+
+`fromJson` accepte aussi `java.lang.reflect.Type`. Préférer `TypeToken<T>` pour
+vérifier le type de retour à la compilation. Un texte JSON `null` produit `null` ;
+une référence Java `null` comme texte ou type est refusée. Les erreurs de parsing
+Gson sont propagées. `toJson` sérialise aussi les chaînes (avec guillemets JSON).
+
+`autumn.http.HttpClientHelper` réutilise un client HTTP Java (Java 11 minimum).
+Les appels sont synchrones, les corps texte sont lus en UTF-8 et `post` sérialise
+son objet en JSON. `get` et `post` retournent le `java.net.http.HttpResponse<String>`
+complet, quel que soit son statut.
+
+```java
+import autumn.http.HttpClientHelper;
+import autumn.http.HttpStatusException;
+
+HttpClientHelper client = new HttpClientHelper();
+var response = client.get("https://example.org/api/employes",
+    Map.of("Authorization", "Bearer " + token));
+List<Employe> employes = client.getJson("https://example.org/api/employes",
+    new TypeToken<List<Employe>>() {});
+Employe cree = client.postJson("https://example.org/api/employes", employe, Employe.class);
+```
+
+`getJson` et `postJson` acceptent une classe ou un `TypeToken`. Pour ajouter des
+en-têtes, utiliser la variante `(url, headers, typeToken)` ou
+`(url, body, headers, typeToken)`. Ces méthodes refusent les statuts hors 200–299
+avec `HttpStatusException` ; `getResponse()` expose le statut, les en-têtes et le
+corps d'erreur sans tenter de le convertir en JSON. Un corps vide produit `null`.
+Les erreurs réseau (`IOException`), interruptions (`InterruptedException`) et
+erreurs de parsing restent visibles par l'appelant.
+
+Le délai de connexion par défaut est de 10 secondes et celui des requêtes de
+30 secondes. Les redirections ne sont pas suivies par défaut. Pour configurer
+proxy, TLS, redirections ou délais, fournir un `java.net.http.HttpClient` et une
+`Duration` strictement positive au constructeur. `send(HttpRequest)` permet les
+autres méthodes HTTP et respecte les options de la requête fournie, y compris
+son propre délai. Aucun nouvel ajout de dépendance n'est nécessaire au-delà de Gson.
+
+`postForm(url, fields)` envoie une `Map<String, String>` encodée en UTF-8 avec
+le type `application/x-www-form-urlencoded; charset=UTF-8`. La variante
+`postForm(url, fields, headers)` accepte des en-têtes supplémentaires. Comme pour
+`post`, un `Content-Type` fourni remplace celui par défaut. Les noms et valeurs
+sont encodés séparément : espaces en `+`, caractères réservés et Unicode en
+séquences `%XX`. Une map vide envoie un corps vide ; les clés et valeurs nulles
+sont refusées. La réponse complète est retournée, quel que soit son statut.
+
+`HttpClientHelper.checkStatus(response)` est le contrôle partagé des statuts,
+également utilisé par `getJson` et `postJson`. Il retourne la même réponse pour
+200–299 et lance `HttpStatusException` sinon, y compris pour les redirections.
+Il peut donc être appliqué explicitement aux réponses de `send`, `get`, `post`
+ou `postForm` :
+
+```java
+var response = HttpClientHelper.checkStatus(client.postForm(
+    "https://example.org/login", Map.of("username", "Alice", "password", password)));
+var checked = HttpClientHelper.checkStatus(client.send(request));
+```
+
+Vérification supplémentaire (serveur HTTP local uniquement) :
+
+```sh
+javac -cp 'lib/*:build/classes' -d build/test-classes tests/JsonHttpTest.java
+java -cp 'lib/*:build/classes:build/test-classes' JsonHttpTest
+```
